@@ -73,6 +73,33 @@ def test_a_figure_is_written_as_plos_asks(tmp_path):
         assert 6.68 <= w_cm <= 19.05 + 1e-6 and h_cm <= 22.23 + 1e-6
 
 
+def test_genus_names_are_in_italics():
+    assert pf._it("Campylobacter: share from animals") == r"$\mathit{Campylobacter}$: share from animals"
+    assert pf._it("Rotavirus, detected (MAL-ED)", bold=True) == r"$\mathbfit{Rotavirus}$, detected (MAL-ED)"
+    assert pf._it("Household economy") == "Household economy"
+
+
+def test_s5_names_each_group_of_parameters_above_its_columns(tmp_path, monkeypatch):
+    """S5 Fig from a table of indices: within PLOS's size, with every group of parameters named once."""
+    import matplotlib.pyplot as plt
+    rows = [{"target": t, "parameter": p, "ST": 0.1} for _, ts in pf.TARGET_GROUPS for t, _ in ts
+            for _, ps in pf.PARAM_GROUPS for p, _ in ps]
+    pd.DataFrame(rows).to_csv(tmp_path / "sobol.csv", index=False)
+    seen = {}
+
+    def keep(fig, name, out):
+        seen["size"] = fig.get_size_inches()
+        seen["names"] = [t.get_text().replace("\n", " ") for t in fig.texts]
+        plt.close(fig)
+        return [name]
+
+    monkeypatch.setattr(pf, "save", keep)
+    pf.style()
+    pf.s5_sobol(diag=str(tmp_path), out=str(tmp_path))
+    assert sorted(seen["names"]) == sorted(pf._it(g, bold=True) for g, _ in pf.PARAM_GROUPS)
+    assert seen["size"][1] <= pf.MAX_HEIGHT
+
+
 def test_a_figure_larger_than_plos_allows_is_refused(tmp_path):
     import matplotlib.pyplot as plt
     fig = plt.figure(figsize=(pf.MAX_WIDTH + 0.5, 3))

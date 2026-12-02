@@ -22,14 +22,14 @@ The simulation is set in a geographical context inspired by Akuse, Ghana, using 
     *   Written in Python, using **PyTorch** for efficient tensor computations, enabling potential GPU acceleration.
     *   A clean, object-oriented design separates concerns into distinct `systems` (e.g., movement, illness), `pathogens`, and `factories`.
     *   Configuration is managed via **Pydantic**, ensuring type safety and clear parameter definition.
-    *   Simulation output is handled by **Zarr** and **XArray**, allowing for efficient storage and analysis of large-scale, multi-dimensional data.
+    *   The experiments write their outputs as **Parquet** tables (pandas with pyarrow), single runs from `main.py` are pickled, and grids are saved as compressed NumPy archives.
 
 ## 3. Project Structure
 The project is organized into several key directories. Note there are two parallel workflows: the original single-run CLI (`main.py` + `abm/simulation_analysis/`) described in §5 below, and a newer, actively-developed multi-replicate sweep/calibration framework (`experiments/`) described in §6 — most of the project's calibration and published results are produced via the latter. A browser-based web app for running single scenarios (`webapp/` + `frontend/`) is described in §7.
 
 ```
 ├── README.md
-├── requirements.txt        # Full dependencies: model, grid generation, experiments, plotting
+├── requirements.txt        # Model, grid generation, experiments, figures and model tests (pinned)
 ├── requirements-web.txt    # Narrower dependency set for the deployed web app (see §7)
 ├── pytest.ini              # Test configuration (see §8)
 ├── Dockerfile              # Web app image: builds frontend/ and serves it from webapp/
@@ -94,7 +94,7 @@ The model requires Python >= 3.13.
     ```bash
     pip install -r requirements.txt
     ```
-    This covers the model, grid generation, and the experiments. The web app needs `requirements-web.txt` on top (see §7).
+    This covers the model, grid generation, the experiments, the paper's figures and the model tests, at pinned versions. The web app needs `requirements-web.txt` on top (see §7), and the notebooks need Jupyter.
 
 ### External data
 
@@ -213,10 +213,11 @@ Alternatively, `npm run build` writes the frontend into `webapp/frontend_dist/`,
 ## 8. Testing
 
 ```bash
-pytest          # both suites; see pytest.ini for why --pyargs is required
+pytest                                       # both suites; see pytest.ini for why --pyargs is required
+pytest -o addopts="" --pyargs model_tests    # the model core only, which needs requirements.txt alone
 ```
 
-Two packages: `webapp/tests/` (FastAPI layer + the parameter-registry completeness check) and `model_tests/` (the model core). In addition, `experiments/perf/regression_check.py` is a byte-for-byte fingerprint harness used to prove that a refactor leaves behaviour untouched:
+Two packages: `webapp/tests/` (FastAPI layer + the parameter-registry completeness check), which also needs `requirements-web.txt` and `httpx` (FastAPI's test client), and `model_tests/` (the model core). In addition, `experiments/perf/regression_check.py` is a byte-for-byte fingerprint harness used to prove that a refactor leaves behaviour untouched:
 
 ```bash
 python -m experiments.perf.regression_check                      # vs the saved golden

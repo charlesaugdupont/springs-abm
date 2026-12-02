@@ -15,9 +15,13 @@ PLOS's rules for figures: 6.68-19.05 cm wide, at most 22.23 cm tall, Arial at
 8-12 pt (Liberation Sans, with Arial's metrics, where Arial is missing). Colours
 as in experiments/scenarios/paper_figures.py (dataviz validator, white surface):
 categorical blue #2a78d6 and orange #eb6834 (CVD-safe as a pair), a sequential
-blue ramp for ordered levels, ink #0b0b0b and secondary #52514e.
+blue ramp for ordered levels, ink #0b0b0b and secondary #52514e. The pathogens'
+genus names are in italics, as in the text.
 
 Figures:
+  schematic    Fig 1, the model's structure (drawn by paper1_schematic.py from the grid
+               files alone). A: Akuse on the model's grid. B: the model as a flow, from
+               people and households to the calibration targets.
   calibration  Fig 2, calibration by history matching. A: the share of the search
                box not ruled out before each wave. B: each calibrated parameter's
                position in its search range, for the design points of waves 2 and 4
@@ -70,11 +74,11 @@ ASYMP = ("pathogens[rota].asymptomatic_relative_infectiousness|pathogens[campy].
 
 
 def _pathogen_params(p: str, own: list[tuple[str, str]]) -> list[tuple[str, str]]:
-    common = [("symptomatic_fraction", "Symptomatic fraction"),
+    common = [("symptomatic_fraction", "Illness probability"),
               ("infant_susceptibility_at_birth", "Infant susceptibility at birth"),
               ("infant_susceptibility_ramp_months", "Infant susceptibility ramp"),
-              ("detectable_shedding_days_symptomatic", "Shedding, symptomatic"),
-              ("detectable_shedding_days_asymptomatic", "Shedding, asymptomatic")]
+              ("detectable_shedding_days_symptomatic", "Detection window, illness"),
+              ("detectable_shedding_days_asymptomatic", "Detection window, no illness")]
     return [(f"pathogens[{p}].{k}", v) for k, v in own + common]
 
 
@@ -93,15 +97,15 @@ PARAM_GROUPS = (
                                                     ("adult_relative_susceptibility", "Adults' relative susceptibility"),
                                                     ("water_dose_scale", "Water dose scale"),
                                                     ("zoonotic_interaction_rate", "Contact with ruminants")])),
-    ("All three pathogens", [(ASYMP, "Asymptomatic infectiousness"),
+    ("All three pathogens", [(ASYMP, "Infectiousness without illness"),
                              ("steering_parameters.household_exposure_sdlog", "Spread of household exposure")]),
     ("Household economy", [("economy.income_shock_sd", "Income shock SD"),
                            ("economy.income_shock_halflife_days", "Income shock half-life"),
                            ("economy.buffer_days", "Cash buffer"),
-                           ("economy.savings_rate", "Savings rate"),
+                           ("economy.savings_rate", "Savings margin"),
                            ("economy.earning_spread_sdlog", "Spread of earnings"),
-                           ("economy.cost_primary_insured", "Primary care cost, insured"),
-                           ("economy.buffer_wealth_elasticity", "Buffer's wealth elasticity")]),
+                           ("economy.cost_primary_insured", "Primary care price, insured"),
+                           ("economy.buffer_wealth_elasticity", "Buffer's elasticity")]),
 )
 
 
@@ -145,6 +149,9 @@ def style() -> None:
         "xtick.major.width": 0.6, "ytick.major.width": 0.6, "xtick.major.size": 2.5, "ytick.major.size": 2.5,
         "axes.spines.top": False, "axes.spines.right": False, "legend.frameon": False,
         "pdf.fonttype": 42, "ps.fonttype": 42, "savefig.facecolor": "white", "figure.facecolor": "white",
+        # mathtext in the figures' own font, for the genus names in italics (_it)
+        "mathtext.fontset": "custom", "mathtext.rm": "sans", "mathtext.it": "sans:italic", "mathtext.bf": "sans:bold",
+        "mathtext.bfit": "sans:italic:bold", "mathtext.cal": "sans:italic",
     })
 
 
@@ -184,10 +191,30 @@ def _rows(groups) -> list[tuple[str, str | None]]:
     return rows
 
 
+#: the pathogens' genus names, in italics wherever a figure prints them
+GENERA = ("Rotavirus", "Campylobacter", "Cryptosporidium")
+
+
+def _it(s: str, bold: bool = False) -> str:
+    """s with each genus name in italics (bold italics in a bold label), as mathtext in the figure's font."""
+    cmd = r"\mathbfit" if bold else r"\mathit"
+    for g in GENERA:
+        s = s.replace(g, "$" + cmd + "{" + g + "}$")
+    return s
+
+
+def _text_mm(s: str, weight: str = "normal") -> float:
+    """Advance width of one line of text at FONT_PT in mm (mathtext included), in the figures' font."""
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.textpath import TextToPath
+    prop = FontProperties(family="sans-serif", size=FONT_PT, weight=weight)
+    return TextToPath().get_text_width_height_descent(s, prop, ismath="$" in s)[0] / 72 * 25.4
+
+
 def _label_rows(ax, rows) -> None:
     y = np.arange(len(rows))
     ax.set_yticks(y)
-    ax.set_yticklabels([lab for lab, _ in rows])
+    ax.set_yticklabels([_it(lab, bold=key is None) for lab, key in rows])
     for t, (_, key) in zip(ax.get_yticklabels(), rows):
         if key is None:
             t.set_fontweight("bold")
@@ -624,7 +651,7 @@ def s1_seeds(paper1: str = PAPER1, out: str = OUT) -> list[str]:
         ax.text(5.6, i, f"{int(r.n_stable)}", va="center", ha="right", fontsize=FONT_PT, color=INK)
     ax.text(5.6, -1.0, "n*", va="bottom", ha="right", fontsize=FONT_PT, fontstyle="italic")
     ax.set_yticks(range(len(s)))
-    ax.set_yticklabels([OUTPUT_LABELS.get(o, o) for o in s.output])
+    ax.set_yticklabels([_it(OUTPUT_LABELS.get(o, o)) for o in s.output])
     ax.tick_params(axis="y", length=0)
     ax.spines["left"].set_visible(False)
     ax.set_ylim(len(s) - 0.5, -1.2)
@@ -814,29 +841,55 @@ def s4_emulators(diag: str = DIAG, out: str = OUT) -> list[str]:
 
 
 def s5_sobol(diag: str = DIAG, out: str = OUT) -> list[str]:
-    """S5 Fig: the emulators' total Sobol indices, targets by calibrated parameters."""
+    """S5 Fig: the emulators' total Sobol indices, targets by calibrated parameters, with each group of parameters
+    named above its columns. The two shared parameters' columns come first, where their group's name has room."""
     s = pd.read_csv(os.path.join(diag, "sobol.csv"))
-    t_rows, p_rows = _rows(TARGET_GROUPS), _rows(PARAM_GROUPS)
+    groups = sorted(PARAM_GROUPS, key=lambda gi: gi[0] != "All three pathogens")
+    t_rows, p_rows = _rows(TARGET_GROUPS), _rows(groups)
     p_keys = [k for _, k in p_rows if k]
     p_labels = {k: lab for lab, k in p_rows if k}
     p_group = {}
-    for g, items in PARAM_GROUPS:
+    for g, items in groups:
         for k, _ in items:
             p_group[k] = g
     M = np.full((len(t_rows), len(p_keys)), np.nan)
     ti = {k: i for i, (_, k) in enumerate(t_rows) if k}
     for _, r in s.iterrows():
         M[ti[r.target], p_keys.index(r.parameter)] = min(max(r.ST, 0.0), 1.0)
-    cell = 3.15
-    fig, axes, W, H = _fig(MAX_HEIGHT / CM - 0.3)
+    # in mm from the bottom left: the heatmap; above it the parameters' labels, turned upright; above those each
+    # group's name over a rule that spans its columns
+    cell, right, bottom, gap = 3.15, MAX_WIDTH / CM * 10 - 4.0, 6.0, 1.5
     w, h = cell * len(p_keys), cell * len(t_rows)
-    ax = axes(190.5 - 4.0 - w, 6.0, w, h)
+    left = right - w
+    rule_y = bottom + h + plt.rcParams["xtick.major.pad"] / 72 * 25.4 + max(map(_text_mm, p_labels.values())) + 2.0
+
+    def fit(name: str, width: float) -> str:                         # on two lines if too wide for its columns
+        if _text_mm(name, "bold") <= width - 1.0 or " " not in name:
+            return name
+        words = name.split(" ")
+        cuts = [(" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words))]
+        return "\n".join(min(cuts, key=lambda c: max(_text_mm(c[0], "bold"), _text_mm(c[1], "bold"))))
+
+    names, spans, j = [], [], 0
+    for g, items in groups:
+        spans.append((left + j * cell, left + (j + len(items)) * cell))
+        names.append(fit(_it(g, bold=True), cell * len(items)))
+        j += len(items)
+    widths = [max(_text_mm(line, "bold") for line in n.split("\n")) for n in names]
+    xs = [(x0 + x1) / 2 for x0, x1 in spans]
+    for i in range(1, len(spans)):
+        if xs[i] - widths[i] / 2 < xs[i - 1] + widths[i - 1] / 2 + gap:
+            raise ValueError(f"S5 Fig: the names of {groups[i - 1][0]!r} and {groups[i][0]!r} overlap")
+    pt = FONT_PT / 72 * 25.4
+    lines = max(n.count("\n") + 1 for n in names)
+    fig, axes, W, H = _fig((rule_y + 1.6 + 1.2 * pt * (lines - 1) + 0.75 * pt + 1.5) / 10)
+    ax = axes(left, bottom, w, h)
     from matplotlib.colors import LinearSegmentedColormap
     cmap = LinearSegmentedColormap.from_list("st", ["#ffffff", RAMP[100], RAMP[250], RAMP[400], RAMP[550], RAMP[700]])
     cmap.set_bad("#f2f1ee")
     ax.imshow(np.ma.masked_invalid(M), cmap=cmap, vmin=0, vmax=1, aspect="auto", interpolation="nearest")
     ax.set_yticks(range(len(t_rows)))
-    ax.set_yticklabels([lab for lab, _ in t_rows])
+    ax.set_yticklabels([_it(lab, bold=k is None) for lab, k in t_rows])
     for tl, (_, k) in zip(ax.get_yticklabels(), t_rows):
         if k is None:
             tl.set_fontweight("bold")
@@ -855,6 +908,10 @@ def s5_sobol(diag: str = DIAG, out: str = OUT) -> list[str]:
     ax.tick_params(length=0)
     for sp in ax.spines.values():
         sp.set_visible(False)
+    for name, x, (x0, x1) in zip(names, xs, spans):
+        fig.add_artist(Line2D([(x0 + 0.5) / W, (x1 - 0.5) / W], [rule_y / H] * 2, color=INK2, lw=0.6))
+        fig.text(x / W, (rule_y + 1.6) / H, name, ha="center", va="baseline", ma="center", fontweight="bold",
+                 color=INK)
     cax = axes(4.0, 8.0, 3.0, 40.0)
     from matplotlib.cm import ScalarMappable
     from matplotlib.colors import Normalize
@@ -864,9 +921,15 @@ def s5_sobol(diag: str = DIAG, out: str = OUT) -> list[str]:
     return save(fig, "S5_Fig_sobol", out)
 
 
-FIGURES = {"calibration": fig_calibration, "observation": fig_observation, "validation": fig_validation,
-           "routes": fig_routes, "decisions": fig_decisions, "s1": s1_seeds, "s2": s2_morris, "s3": s3_docking,
-           "s4": s4_emulators, "s5": s5_sobol}
+def fig_schematic(out: str = OUT) -> list[str]:
+    """Fig 1 (experiments/scenarios/paper1_schematic.py)."""
+    from experiments.scenarios.paper1_schematic import fig_schematic as draw
+    return draw(out=out)
+
+
+FIGURES = {"schematic": fig_schematic, "calibration": fig_calibration, "observation": fig_observation,
+           "validation": fig_validation, "routes": fig_routes, "decisions": fig_decisions, "s1": s1_seeds,
+           "s2": s2_morris, "s3": s3_docking, "s4": s4_emulators, "s5": s5_sobol}
 
 
 def main(argv=None) -> None:
